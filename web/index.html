@@ -1,0 +1,228 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>AI Meeting Notes Summarizer</title>
+    <style>
+      /* General Body and Theme */
+      body {
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        max-width: 900px;
+        margin: 24px auto;
+        padding: 0 12px;
+        background-color: #f4f7f9; /* Light gray background */
+        color: #333;
+      }
+
+      header {
+        margin-bottom: 24px;
+        text-align: center;
+      }
+      
+      header h2 {
+        margin-bottom: 4px;
+      }
+
+      /* Section styling to create "cards" or "boxes" */
+      section.row {
+        background-color: #ffffff;
+        padding: 24px;
+        margin: 16px 0;
+        border-radius: 12px;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.05);
+      }
+      
+      /* Grid and Layout */
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px; /* Increased gap */
+      }
+
+      /* Form Elements */
+      label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 8px;
+      }
+
+      textarea, input[type="text"], input[type="email"], input[type="file"] {
+        width: 100%;
+        padding: 12px;
+        border: 1px solid #dcdcdc;
+        border-radius: 8px;
+        box-sizing: border-box; /* Important for width calculation */
+        font-size: 1rem;
+        background-color: #fafafa;
+      }
+
+      input[type="file"] {
+        padding: 8px;
+      }
+
+      textarea:focus, input:focus {
+        outline: none;
+        border-color: #007bff;
+        box-shadow: 0 0 0 2px rgba(0,123,255,0.25);
+      }
+
+      .summary-editor {
+        width: 100%;
+        min-height: 260px;
+        padding: 12px;
+        border: 1px solid #dcdcdc;
+        border-radius: 8px;
+        white-space: pre-wrap;
+        background-color: #fff;
+        line-height: 1.6;
+      }
+
+      .summary-editor:focus {
+        outline: none;
+        border-color: #007bff;
+        box-shadow: 0 0 0 2px rgba(0,123,255,0.25);
+      }
+
+      /* Button Styling */
+      button {
+        padding: 12px 20px;
+        background-color: #007bff;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 1rem;
+        font-weight: 600;
+        transition: background-color 0.2s ease-in-out;
+      }
+
+      button:hover {
+        background-color: #0056b3;
+      }
+      
+      #btnSummarize {
+        margin-top: 10px;
+      }
+
+      /* Helper Text */
+      .muted {
+        color: #666;
+        font-size: 0.9em;
+        display: inline-block;
+        margin-top: 4px;
+      }
+      
+      #status, #sendStatus {
+        margin-left: 12px;
+      }
+
+      /* Responsive Design */
+      @media (max-width: 700px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h2>AI Meeting Notes Summarizer</h2>
+      <p class="muted">Upload a transcript, add an instruction, generate a summary, edit it, and share via email.</p>
+    </header>
+
+    <section class="row">
+      <div class="grid">
+        <div>
+          <label>Upload transcript (.txt)</label>
+          <input id="transcriptFile" type="file" accept=".txt"/>
+          <div class="muted">or paste transcript text below</div>
+          <textarea id="transcriptText" rows="10" placeholder="Paste transcript here..."></textarea>
+        </div>
+        <div>
+          <label>Custom instruction</label>
+          <textarea id="instruction" rows="10" placeholder='e.g., "Summarize in bullet points for executives" or "Highlight only action items"'></textarea>
+          <button id="btnSummarize">Generate Summary</button>
+          <span id="status" class="muted"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="row">
+      <label>Generated summary (editable)</label>
+      <div id="summary" class="summary-editor" contenteditable="true" spellcheck="true"></div>
+    </section>
+
+    <section class="row">
+      <h3>Share via Email</h3>
+      <div class="grid">
+        <div>
+          <label>Recipients (comma-separated)</label>
+          <input id="recipients" type="text" placeholder="alice@example.com, bob@work.com"/>
+        </div>
+        <div>
+          <label>Subject</label>
+          <input id="subject" type="text" placeholder="Meeting Summary"/>
+        </div>
+      </div>
+      <button id="btnSend">Send Email</button>
+      <span id="sendStatus" class="muted"></span>
+    </section>
+
+    <script>
+      const API_BASE = (location.hostname === "localhost" || location.hostname === "127.0.0.1")
+        ? "http://localhost:8080"
+        : ""; // same-origin in prod behind a reverse proxy
+
+      function el(id){ return document.getElementById(id); }
+
+      el("btnSummarize").addEventListener("click", async () => {
+        el("status").textContent = "Summarizing...";
+        const file = el("transcriptFile").files[0];
+        const instruction = el("instruction").value;
+        const text = el("transcriptText").value;
+
+        let resp;
+        if (file) {
+          const fd = new FormData();
+          fd.append("instruction", instruction);
+          fd.append("transcriptFile", file);
+          resp = await fetch(API_BASE + "/api/summarize", { method: "POST", body: fd });
+        } else {
+          resp = await fetch(API_BASE + "/api/summarize", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ instruction, transcriptText: text })
+          });
+        }
+
+        if (!resp.ok) {
+          el("status").textContent = "Failed. Please check server logs.";
+          return;
+        }
+        const data = await resp.json();
+        el("summary").textContent = data.summary || "";
+        el("status").textContent = "Done.";
+      });
+
+      el("btnSend").addEventListener("click", async () => {
+        el("sendStatus").textContent = "Sending...";
+        const recipients = el("recipients").value.split(",").map(s => s.trim()).filter(Boolean);
+        const subject = el("subject").value || "Meeting Summary";
+        const body = el("summary").innerHTML.replace(/\n/g, "<br/>");
+
+        const resp = await fetch(API_BASE + "/api/send-email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ to: recipients, subject, body })
+        });
+        if (!resp.ok) {
+          const t = await resp.text();
+          el("sendStatus").textContent = "Failed to send: " + t;
+          return;
+        }
+        el("sendStatus").textContent = "Email sent.";
+      });
+    </script>
+  </body>
+</html>
